@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer sonar ping ring -->
+    <path
+        android:pathData="M54,27 A27,27 0 1,1 53.99,27 Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#4D00E5FF" />
+
+    <!-- Inner sonar ping ring -->
+    <path
+        android:pathData="M54,36 A18,18 0 1,1 53.99,36 Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#8000E5FF" />
+
+    <!-- Soft neon glow behind the latency pulse wave -->
+    <path
+        android:pathData="M24,56 L36,56 L42,41 L49,69 L57,33 L64,56 L80,56"
+        android:strokeWidth="7.5"
+        android:strokeColor="#3300E5FF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Primary cyan latency pulse waveform -->
+    <path
+        android:pathData="M24,56 L36,56 L42,41 L49,69 L57,33 L64,56 L80,56"
+        android:strokeWidth="3.6"
+        android:strokeColor="#00E5FF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Emerald live-probe halo -->
+    <path
+        android:fillColor="#4000E676"
+        android:pathData="M80,49 A7,7 0 1,1 79.99,49 Z" />
+
+    <!-- Emerald live-probe core dot -->
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M80,52.2 A3.8,3.8 0 1,1 79.99,52.2 Z" />
+</vector>
