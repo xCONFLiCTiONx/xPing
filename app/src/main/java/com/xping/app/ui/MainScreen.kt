@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,6 +83,13 @@ fun MainScreen() {
     )
 
     val uiState by dashboardViewModel.uiState.collectAsState()
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 0) {
+            dashboardViewModel.stopPing()
+            dashboardViewModel.stopTrace()
+        }
+    }
 
     Scaffold(
         containerColor = DarkBackground,
@@ -179,8 +187,8 @@ fun MainScreen() {
                 )
                 2 -> DnsToolsScreen(
                     onTraceDomain = { domain ->
-                        dashboardViewModel.startTrace(domain)
                         selectedTab = 0
+                        dashboardViewModel.startTrace(domain)
                     }
                 )
                 3 -> SettingsScreen(

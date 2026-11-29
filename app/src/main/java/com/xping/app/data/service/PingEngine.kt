@@ -4,14 +4,15 @@ import com.xping.app.domain.model.PingConfig
 import com.xping.app.domain.model.PingResult
 import com.xping.app.domain.model.PingStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.InetAddress
-import java.net.Socket
 import java.util.regex.Pattern
 
 class PingEngine {
@@ -28,8 +29,10 @@ class PingEngine {
         }
 
         while (maxCount == 0 || sequence <= maxCount) {
+            currentCoroutineContext().ensureActive()
             val startTime = System.currentTimeMillis()
             val result = executeSinglePing(config, sequence, resolvedIp)
+            currentCoroutineContext().ensureActive()
             emit(result)
 
             sequence++
@@ -45,11 +48,12 @@ class PingEngine {
         val host = config.targetHost
         val timeoutSec = (config.timeoutMs / 1000L).coerceAtLeast(1L)
         val packetSize = config.packetSize
+        var process: Process? = null
 
         return try {
             // Command string for Android Linux shell ping
             // Format: ping -c 1 -w <timeoutSec> -s <packetSize> -t <ttl> <host>
-            val process = Runtime.getRuntime().exec(
+            process = Runtime.getRuntime().exec(
                 arrayOf(
                     "/system/bin/ping",
                     "-c", "1",
@@ -61,7 +65,6 @@ class PingEngine {
             )
 
             val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val errorReader = BufferedReader(InputStreamReader(process.errorStream))
             var line: String?
             var pingResult: PingResult? = null
 
@@ -101,6 +104,8 @@ class PingEngine {
             }
         } catch (e: Exception) {
             executeFallbackSocketPing(host, config, sequence, preResolvedIp)
+        } finally {
+            process?.destroy()
         }
     }
 

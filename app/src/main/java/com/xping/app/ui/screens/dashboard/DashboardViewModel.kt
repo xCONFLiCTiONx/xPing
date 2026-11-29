@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -53,6 +54,8 @@ class DashboardViewModel(
 
     private var pingJob: Job? = null
     private var traceJob: Job? = null
+    private var activePingSessionId: Long = 0L
+    private var activeTraceSessionId: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -115,28 +118,36 @@ class DashboardViewModel(
 
         pingRepository.addRecentHost(cleanHost)
 
+        val sessionId = ++activePingSessionId
         val config = _uiState.value.config.copy(targetHost = cleanHost)
         val resultsList = mutableListOf<PingResult>()
         val latencyList = mutableListOf<Float>()
 
+        _uiState.update {
+            it.copy(
+                isPinging = true,
+                resolvedIp = null,
+                resultsHistory = emptyList(),
+                latencyHistory = emptyList(),
+                stats = PingStats()
+            )
+        }
+
         pingJob = viewModelScope.launch {
             pingEngine.executePing(config)
-                .onStart {
-                    _uiState.value = _uiState.value.copy(
-                        isPinging = true,
-                        resolvedIp = null,
-                        resultsHistory = emptyList(),
-                        latencyHistory = emptyList(),
-                        stats = PingStats()
-                    )
-                }
                 .onCompletion {
-                    _uiState.value = _uiState.value.copy(isPinging = false)
+                    if (sessionId == activePingSessionId) {
+                        _uiState.update { it.copy(isPinging = false) }
+                    }
                 }
-                .catch { e ->
-                    _uiState.value = _uiState.value.copy(isPinging = false)
+                .catch {
+                    if (sessionId == activePingSessionId) {
+                        _uiState.update { it.copy(isPinging = false) }
+                    }
                 }
                 .collect { result ->
+                    if (sessionId != activePingSessionId) return@collect
+
                     resultsList.add(result)
                     if (result.status == PingStatus.SUCCESS) {
                         latencyList.add(result.timeMs)
@@ -144,21 +155,24 @@ class DashboardViewModel(
 
                     val updatedStats = calculateStats(resultsList, latencyList)
 
-                    _uiState.value = _uiState.value.copy(
-                        currentRttMs = if (result.status == PingStatus.SUCCESS) result.timeMs else 0f,
-                        resolvedIp = result.resolvedIp ?: _uiState.value.resolvedIp,
-                        stats = updatedStats,
-                        latencyHistory = latencyList.takeLast(50),
-                        resultsHistory = resultsList.toList()
-                    )
+                    _uiState.update {
+                        it.copy(
+                            currentRttMs = if (result.status == PingStatus.SUCCESS) result.timeMs else 0f,
+                            resolvedIp = result.resolvedIp ?: it.resolvedIp,
+                            stats = updatedStats,
+                            latencyHistory = latencyList.takeLast(50),
+                            resultsHistory = resultsList.toList()
+                        )
+                    }
                 }
         }
     }
 
     fun stopPing() {
+        activePingSessionId++
         pingJob?.cancel()
         pingJob = null
-        _uiState.value = _uiState.value.copy(isPinging = false)
+        _uiState.update { it.copy(isPinging = false) }
     }
 
     fun toggleTrace() {
@@ -180,49 +194,63 @@ class DashboardViewModel(
         }
         pingRepository.addRecentHost(cleanHost)
 
+        val sessionId = ++activeTraceSessionId
         val hopsList = mutableListOf<TraceHop>()
+
+        _uiState.update {
+            it.copy(
+                isTracing = true,
+                traceTargetHost = cleanHost,
+                traceResolvedIp = null,
+                traceCanonicalName = null,
+                traceHops = emptyList(),
+                traceError = null
+            )
+        }
 
         traceJob = viewModelScope.launch {
             tracerouteEngine.traceRoute(cleanHost)
-                .onStart {
-                    _uiState.value = _uiState.value.copy(
-                        isTracing = true,
-                        traceTargetHost = cleanHost,
-                        traceResolvedIp = null,
-                        traceCanonicalName = null,
-                        traceHops = emptyList(),
-                        traceError = null
-                    )
-                }
                 .onCompletion {
-                    _uiState.value = _uiState.value.copy(isTracing = false)
+                    if (sessionId == activeTraceSessionId) {
+                        _uiState.update { it.copy(isTracing = false) }
+                    }
                 }
                 .catch { e ->
-                    _uiState.value = _uiState.value.copy(
-                        isTracing = false,
-                        traceError = e.localizedMessage ?: "Traceroute failed"
-                    )
+                    if (sessionId == activeTraceSessionId) {
+                        _uiState.update {
+                            it.copy(
+                                isTracing = false,
+                                traceError = e.localizedMessage ?: "Traceroute failed"
+                            )
+                        }
+                    }
                 }
                 .collect { event ->
+                    if (sessionId != activeTraceSessionId) return@collect
+
                     when (event) {
                         is TraceEvent.Resolved -> {
-                            _uiState.value = _uiState.value.copy(
-                                traceResolvedIp = event.targetIp,
-                                traceCanonicalName = event.canonicalName,
-                                resolvedIp = event.targetIp
-                            )
+                            _uiState.update {
+                                it.copy(
+                                    traceResolvedIp = event.targetIp,
+                                    traceCanonicalName = event.canonicalName,
+                                    resolvedIp = event.targetIp
+                                )
+                            }
                         }
                         is TraceEvent.Hop -> {
                             hopsList.add(event.hop)
-                            _uiState.value = _uiState.value.copy(
-                                traceHops = hopsList.toList()
-                            )
+                            _uiState.update {
+                                it.copy(traceHops = hopsList.toList())
+                            }
                         }
                         is TraceEvent.Error -> {
-                            _uiState.value = _uiState.value.copy(
-                                traceError = event.message,
-                                isTracing = false
-                            )
+                            _uiState.update {
+                                it.copy(
+                                    traceError = event.message,
+                                    isTracing = false
+                                )
+                            }
                         }
                     }
                 }
@@ -230,9 +258,10 @@ class DashboardViewModel(
     }
 
     fun stopTrace() {
+        activeTraceSessionId++
         traceJob?.cancel()
         traceJob = null
-        _uiState.value = _uiState.value.copy(isTracing = false)
+        _uiState.update { it.copy(isTracing = false) }
     }
 
     fun clearTrace() {
