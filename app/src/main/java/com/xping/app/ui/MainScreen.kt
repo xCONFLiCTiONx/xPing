@@ -185,12 +185,21 @@ fun MainScreen() {
                         selectedTab = 0
                     }
                 )
-                2 -> DnsToolsScreen(
-                    onTraceDomain = { domain ->
-                        selectedTab = 0
-                        dashboardViewModel.startTrace(domain)
+                2 -> {
+                    val ipv4Regex = remember { Regex("^\\d{1,3}(\\.\\d{1,3}){3}$") }
+                    val recentDomains = remember(uiState.recentHosts) {
+                        uiState.recentHosts.filter { host ->
+                            !ipv4Regex.matches(host) && !host.contains(":") && host.any { it.isLetter() }
+                        }
                     }
-                )
+                    DnsToolsScreen(
+                        recentDomains = recentDomains,
+                        onTraceDomain = { domain ->
+                            selectedTab = 0
+                            dashboardViewModel.startTrace(domain)
+                        }
+                    )
+                }
                 3 -> SettingsScreen(
                     currentConfig = uiState.config,
                     onSaveConfig = { newConfig ->

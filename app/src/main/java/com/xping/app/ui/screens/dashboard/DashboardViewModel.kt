@@ -56,33 +56,54 @@ class DashboardViewModel(
     private var traceJob: Job? = null
     private var activePingSessionId: Long = 0L
     private var activeTraceSessionId: Long = 0L
+    private var hasAppliedInitialRecent: Boolean = false
+    private var hasUserModifiedHost: Boolean = false
 
     init {
         viewModelScope.launch {
             pingRepository.targets.collect { targetList ->
-                val currentHost = _uiState.value.targetHost
-                val fav = targetList.find { it.host.equals(currentHost, ignoreCase = true) }?.isFavorite ?: false
-                _uiState.value = _uiState.value.copy(
-                    targets = targetList,
-                    isFavorite = fav
-                )
+                _uiState.update { state ->
+                    val fav = targetList.find { it.host.equals(state.targetHost, ignoreCase = true) }?.isFavorite ?: false
+                    state.copy(
+                        targets = targetList,
+                        isFavorite = fav
+                    )
+                }
             }
         }
         viewModelScope.launch {
             pingRepository.recentHosts.collect { recents ->
-                _uiState.value = _uiState.value.copy(recentHosts = recents)
+                _uiState.update { state ->
+                    val shouldApplyDefault = !hasAppliedInitialRecent && !hasUserModifiedHost && recents.isNotEmpty()
+                    if (shouldApplyDefault) {
+                        hasAppliedInitialRecent = true
+                        val lastUsed = recents.first()
+                        val fav = state.targets.find { it.host.equals(lastUsed, ignoreCase = true) }?.isFavorite ?: false
+                        state.copy(
+                            recentHosts = recents,
+                            targetHost = lastUsed,
+                            config = state.config.copy(targetHost = lastUsed),
+                            isFavorite = fav
+                        )
+                    } else {
+                        state.copy(recentHosts = recents)
+                    }
+                }
             }
         }
     }
 
     fun setTargetHost(host: String) {
+        hasUserModifiedHost = true
         val cleanHost = host.trim()
-        val fav = _uiState.value.targets.find { it.host.equals(cleanHost, ignoreCase = true) }?.isFavorite ?: false
-        _uiState.value = _uiState.value.copy(
-            targetHost = cleanHost,
-            config = _uiState.value.config.copy(targetHost = cleanHost),
-            isFavorite = fav
-        )
+        _uiState.update { state ->
+            val fav = state.targets.find { it.host.equals(cleanHost, ignoreCase = true) }?.isFavorite ?: false
+            state.copy(
+                targetHost = cleanHost,
+                config = state.config.copy(targetHost = cleanHost),
+                isFavorite = fav
+            )
+        }
     }
 
     fun selectAndPing(host: String) {
